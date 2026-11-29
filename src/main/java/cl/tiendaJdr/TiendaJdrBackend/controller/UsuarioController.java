@@ -4,6 +4,10 @@ import cl.tiendaJdr.TiendaJdrBackend.dto.UsuarioDTO;
 import cl.tiendaJdr.TiendaJdrBackend.dto.UsuarioSolicitud;
 import cl.tiendaJdr.TiendaJdrBackend.dto.InicioSesionSolicitud;
 import cl.tiendaJdr.TiendaJdrBackend.service.UsuarioService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.sql.SQLException;
 import java.util.List;
@@ -26,6 +30,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+@Tag(name = "Usuarios", description = "Registro, ingreso y gestion de usuarios")
 @RestController
 @RequestMapping("/api/usuarios")
 @RequiredArgsConstructor
@@ -34,6 +39,15 @@ public class UsuarioController {
 
     private final UsuarioService usuarioService;
 
+    @Operation(
+        summary = "Verificar las credenciales",
+        description = "Devuelve el perfil del usuario si el correo y la clave coinciden.",
+        responses = {
+            @ApiResponse(responseCode = "200", description = "Credenciales correctas"),
+            @ApiResponse(responseCode = "400", description = "Datos de ingreso invalidos"),
+            @ApiResponse(responseCode = "401", description = "Correo o clave incorrectos")
+        }
+    )
     @PostMapping("/login")
     public UsuarioDTO iniciarSesion(@Valid @RequestBody InicioSesionSolicitud datos) {
         UsuarioDTO usuario = usuarioService.iniciarSesion(datos)
@@ -43,6 +57,12 @@ public class UsuarioController {
         return usuario;
     }
 
+    @Operation(
+        summary = "Listar usuarios",
+        responses = {
+            @ApiResponse(responseCode = "200", description = "Lista de usuarios")
+        }
+    )
     @GetMapping
     public List<UsuarioDTO> listarUsuarios() {
         List<UsuarioDTO> usuarios = usuarioService.listarUsuarios();
@@ -50,6 +70,14 @@ public class UsuarioController {
         return usuarios;
     }
 
+    @Operation(
+        summary = "Consultar un usuario",
+        responses = {
+            @ApiResponse(responseCode = "200", description = "Usuario encontrado"),
+            @ApiResponse(responseCode = "400", description = "ID de usuario invalido"),
+            @ApiResponse(responseCode = "404", description = "Usuario no encontrado")
+        }
+    )
     @GetMapping("/{id}")
     public UsuarioDTO buscarUsuario(@PathVariable("id") Long id) {
         validarId(id);
@@ -58,6 +86,15 @@ public class UsuarioController {
         return usuario;
     }
 
+    @Operation(
+        summary = "Registrar un usuario",
+        description = "Crea una cuenta con rol CLIENTE.",
+        responses = {
+            @ApiResponse(responseCode = "201", description = "Usuario registrado"),
+            @ApiResponse(responseCode = "400", description = "Datos del usuario invalidos"),
+            @ApiResponse(responseCode = "409", description = "Correo ya registrado")
+        }
+    )
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public UsuarioDTO crearUsuario(@Valid @RequestBody UsuarioSolicitud datos) {
@@ -66,6 +103,15 @@ public class UsuarioController {
         return usuario;
     }
 
+    @Operation(
+        summary = "Actualizar un usuario",
+        responses = {
+            @ApiResponse(responseCode = "200", description = "Usuario actualizado"),
+            @ApiResponse(responseCode = "400", description = "ID o datos invalidos"),
+            @ApiResponse(responseCode = "404", description = "Usuario no encontrado"),
+            @ApiResponse(responseCode = "409", description = "Correo ya registrado")
+        }
+    )
     @PutMapping("/{id}")
     public UsuarioDTO actualizarUsuario(
         @PathVariable("id") Long id,
@@ -77,6 +123,15 @@ public class UsuarioController {
         return usuario;
     }
 
+    @Operation(
+        summary = "Eliminar un usuario",
+        responses = {
+            @ApiResponse(responseCode = "204", description = "Usuario eliminado", content = @Content),
+            @ApiResponse(responseCode = "400", description = "ID de usuario invalido"),
+            @ApiResponse(responseCode = "404", description = "Usuario no encontrado"),
+            @ApiResponse(responseCode = "409", description = "El usuario tiene ventas registradas")
+        }
+    )
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> eliminarUsuario(@PathVariable("id") Long id) {
         validarId(id);

@@ -3,6 +3,9 @@ package cl.tiendaJdr.TiendaJdrBackend.controller;
 import cl.tiendaJdr.TiendaJdrBackend.dto.VentaDTO;
 import cl.tiendaJdr.TiendaJdrBackend.dto.VentaSolicitud;
 import cl.tiendaJdr.TiendaJdrBackend.service.VentaService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+@Tag(name = "Ventas", description = "Registro, historial y comprobantes de compras")
 @RestController
 @RequestMapping("/api/ventas")
 @RequiredArgsConstructor
@@ -29,6 +33,14 @@ public class VentaController {
 
     private final VentaService ventaService;
 
+    @Operation(
+        summary = "Listar ventas",
+        description = "Si se indica usuarioId, devuelve las ventas de ese usuario de la mas reciente a la mas antigua.",
+        responses = {
+            @ApiResponse(responseCode = "200", description = "Lista de ventas"),
+            @ApiResponse(responseCode = "400", description = "ID de usuario invalido")
+        }
+    )
     @GetMapping
     public List<VentaDTO> listarVentas(@RequestParam(name = "usuarioId", required = false) Long usuarioId) {
         if (usuarioId != null) {
@@ -40,6 +52,15 @@ public class VentaController {
         return ventas;
     }
 
+    @Operation(
+        summary = "Consultar el comprobante de una compra",
+        description = "Devuelve los importes guardados en la compra y el nombre e imagen actuales de cada producto.",
+        responses = {
+            @ApiResponse(responseCode = "200", description = "Comprobante encontrado"),
+            @ApiResponse(responseCode = "400", description = "ID de venta invalido"),
+            @ApiResponse(responseCode = "404", description = "Venta no encontrada")
+        }
+    )
     @GetMapping("/{id}")
     public VentaDTO buscarVenta(@PathVariable("id") Long id) {
         validarId(id);
@@ -48,12 +69,28 @@ public class VentaController {
         return venta;
     }
 
+    @Operation(
+        summary = "Listar las lineas de una venta",
+        responses = {
+            @ApiResponse(responseCode = "200", description = "Lista de lineas"),
+            @ApiResponse(responseCode = "400", description = "ID de venta invalido"),
+            @ApiResponse(responseCode = "404", description = "Venta no encontrada")
+        }
+    )
     @GetMapping("/{id}/detalles")
     public List<VentaDTO.Detalle> listarDetalles(@PathVariable("id") Long id) {
         validarId(id);
         return ventaService.buscarVenta(id).detalles();
     }
 
+    @Operation(
+        summary = "Consultar una linea de venta",
+        responses = {
+            @ApiResponse(responseCode = "200", description = "Linea encontrada"),
+            @ApiResponse(responseCode = "400", description = "ID de venta o detalle invalido"),
+            @ApiResponse(responseCode = "404", description = "Venta o detalle no encontrado")
+        }
+    )
     @GetMapping("/{id}/detalles/{detalleId}")
     public VentaDTO.Detalle buscarDetalle(
         @PathVariable("id") Long id,
@@ -67,6 +104,15 @@ public class VentaController {
             .orElseThrow(() -> new NoSuchElementException("Detalle no encontrado en la venta: " + detalleId));
     }
 
+    @Operation(
+        summary = "Registrar una compra",
+        description = "Calcula el total con los precios del catalogo y guarda el precio unitario de cada producto.",
+        responses = {
+            @ApiResponse(responseCode = "201", description = "Compra registrada"),
+            @ApiResponse(responseCode = "400", description = "Datos invalidos o importe fuera del limite"),
+            @ApiResponse(responseCode = "404", description = "Usuario no encontrado o producto no disponible")
+        }
+    )
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public VentaDTO crearVenta(@Valid @RequestBody VentaSolicitud datos) {
