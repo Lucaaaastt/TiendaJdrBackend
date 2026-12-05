@@ -3,6 +3,7 @@ package cl.tiendaJdr.TiendaJdrBackend.service;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import cl.tiendaJdr.TiendaJdrBackend.dto.InicioSesionSolicitud;
 import cl.tiendaJdr.TiendaJdrBackend.dto.UsuarioSolicitud;
 import cl.tiendaJdr.TiendaJdrBackend.model.Usuario;
 import cl.tiendaJdr.TiendaJdrBackend.repository.UsuarioRepository;
@@ -52,7 +53,11 @@ class UsuarioServiceTest {
 
         var captor = ArgumentCaptor.forClass(Usuario.class);
         verify(repositorio).save(captor.capture());
-        assertEquals("clave-prueba", captor.getValue().getContrasena());
+        Usuario guardado = captor.getValue();
+        assertNotEquals("clave-prueba", guardado.getContrasena());
+        when(repositorio.findByCorreoIgnoreCase(guardado.getCorreo())).thenReturn(Optional.of(guardado));
+        assertTrue(servicio.iniciarSesion(new InicioSesionSolicitud(guardado.getCorreo(), "clave-prueba")).isPresent());
+        assertTrue(servicio.iniciarSesion(new InicioSesionSolicitud(guardado.getCorreo(), "incorrecta")).isEmpty());
         assertEquals("Cliente", creado.nombre());
         assertEquals("cliente@ejemplo.test", creado.correo());
         assertEquals(2L, creado.id());
@@ -73,7 +78,31 @@ class UsuarioServiceTest {
         assertEquals(Usuario.Rol.ADMIN, actualizado.rol());
         assertEquals("Nombre nuevo", actualizado.nombre());
         assertEquals("nuevo@ejemplo.test", actualizado.correo());
-        assertEquals("otra-clave", existente.getContrasena());
+        assertNotEquals("otra-clave", existente.getContrasena());
+        when(repositorio.findByCorreoIgnoreCase(existente.getCorreo())).thenReturn(Optional.of(existente));
+        assertTrue(servicio.iniciarSesion(new InicioSesionSolicitud(existente.getCorreo(), "otra-clave")).isPresent());
+        assertTrue(servicio.iniciarSesion(new InicioSesionSolicitud(existente.getCorreo(), "clave-prueba")).isEmpty());
+    }
+
+    @Test
+    void migraLaContrasenaAnteriorSoloDespuesDeUnLoginCorrecto() {
+        Usuario existente = usuario();
+        String anterior = "ñ".repeat(100) + "a";
+        existente.setContrasena(anterior);
+        when(repositorio.findByCorreoIgnoreCase(existente.getCorreo())).thenReturn(Optional.of(existente));
+        when(repositorio.migrarContrasena(eq(2L), eq(anterior), anyString())).thenReturn(1);
+
+        String incorrecta = "ñ".repeat(100) + "b";
+        assertTrue(servicio.iniciarSesion(new InicioSesionSolicitud(existente.getCorreo(), incorrecta)).isEmpty());
+        verify(repositorio, never()).migrarContrasena(anyLong(), anyString(), anyString());
+        assertTrue(servicio.iniciarSesion(new InicioSesionSolicitud(existente.getCorreo(), anterior)).isPresent());
+
+        var captor = ArgumentCaptor.forClass(String.class);
+        verify(repositorio).migrarContrasena(eq(2L), eq(anterior), captor.capture());
+        assertNotEquals(anterior, captor.getValue());
+        existente.setContrasena(captor.getValue());
+        assertTrue(servicio.iniciarSesion(new InicioSesionSolicitud(existente.getCorreo(), anterior)).isPresent());
+        assertTrue(servicio.iniciarSesion(new InicioSesionSolicitud(existente.getCorreo(), incorrecta)).isEmpty());
     }
 
     @Test

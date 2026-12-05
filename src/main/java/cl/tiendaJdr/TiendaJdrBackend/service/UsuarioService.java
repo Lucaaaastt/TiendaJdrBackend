@@ -5,10 +5,15 @@ import cl.tiendaJdr.TiendaJdrBackend.dto.UsuarioSolicitud;
 import cl.tiendaJdr.TiendaJdrBackend.dto.InicioSesionSolicitud;
 import cl.tiendaJdr.TiendaJdrBackend.model.Usuario;
 import cl.tiendaJdr.TiendaJdrBackend.repository.UsuarioRepository;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,11 +21,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class UsuarioService {
 
+    private static final String PREFIJO_HASH = "{bcrypt-sha256}";
+    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     private final UsuarioRepository usuarioRepository;
 
+    @Transactional
     public Optional<UsuarioDTO> iniciarSesion(InicioSesionSolicitud datos) {
         return usuarioRepository.findByCorreoIgnoreCase(datos.correo())
-            .filter(usuario -> datos.contrasena().equals(usuario.getContrasena()))
+            .filter(usuario -> verificarContrasena(usuario, datos.contrasena()))
             .map(this::aDto);
     }
 
@@ -66,7 +74,34 @@ public class UsuarioService {
         }
         usuario.setNombre(datos.nombre());
         usuario.setCorreo(datos.correo());
-        usuario.setContrasena(datos.contrasena());
+        usuario.setContrasena(codificarContrasena(datos.contrasena()));
+    }
+
+    private boolean verificarContrasena(Usuario usuario, String contrasena) {
+        String guardada = usuario.getContrasena();
+        if (guardada.startsWith(PREFIJO_HASH)) {
+            return encoder.matches(prepararContrasena(contrasena), guardada.substring(PREFIJO_HASH.length()));
+        }
+        if (!contrasena.equals(guardada)) {
+            return false;
+        }
+
+        // La actualización condicional evita sobrescribir un cambio concurrente de contraseña.
+        return usuarioRepository.migrarContrasena(usuario.getId(), guardada, codificarContrasena(contrasena)) == 1;
+    }
+
+    private String codificarContrasena(String contrasena) {
+        return PREFIJO_HASH + encoder.encode(prepararContrasena(contrasena));
+    }
+
+    private String prepararContrasena(String contrasena) {
+        // SHA-256 en Base64 evita truncar contraseñas al límite de 72 bytes de BCrypt.
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(contrasena.getBytes(StandardCharsets.UTF_8));
+            return Base64.getEncoder().encodeToString(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 no está disponible", e);
+        }
     }
 
     private UsuarioDTO aDto(Usuario usuario) {

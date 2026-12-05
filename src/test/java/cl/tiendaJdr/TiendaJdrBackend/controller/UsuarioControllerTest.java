@@ -31,6 +31,7 @@ class UsuarioControllerTest {
         usuario.setContrasena("clave-prueba");
         when(repositorio.findByCorreoIgnoreCase("cliente@ejemplo.test"))
             .thenReturn(Optional.of(usuario));
+        when(repositorio.migrarContrasena(eq(7L), eq("clave-prueba"), anyString())).thenReturn(1);
 
         mvc.perform(post("/api/usuarios/login").contentType(MediaType.APPLICATION_JSON).content("""
             {"correo":" CLIENTE@Ejemplo.Test ","contrasena":"clave-prueba"}
