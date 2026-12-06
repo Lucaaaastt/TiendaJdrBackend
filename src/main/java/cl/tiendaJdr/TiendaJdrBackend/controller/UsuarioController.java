@@ -4,6 +4,7 @@ import cl.tiendaJdr.TiendaJdrBackend.dto.UsuarioDTO;
 import cl.tiendaJdr.TiendaJdrBackend.dto.UsuarioSolicitud;
 import cl.tiendaJdr.TiendaJdrBackend.dto.InicioSesionSolicitud;
 import cl.tiendaJdr.TiendaJdrBackend.service.UsuarioService;
+import cl.tiendaJdr.TiendaJdrBackend.service.SesionJwtService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -38,6 +39,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class UsuarioController {
 
     private final UsuarioService usuarioService;
+    private final SesionJwtService sesiones;
 
     @Operation(
         summary = "Verificar las credenciales",
@@ -49,12 +51,12 @@ public class UsuarioController {
         }
     )
     @PostMapping("/login")
-    public UsuarioDTO iniciarSesion(@Valid @RequestBody InicioSesionSolicitud datos) {
+    public SesionJwtService.Sesion iniciarSesion(@Valid @RequestBody InicioSesionSolicitud datos) {
         UsuarioDTO usuario = usuarioService.iniciarSesion(datos)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                 "Correo o contraseña incorrectos"));
         log.info("Se ha realizado el inicio de sesión del usuario {} correctamente", usuario.id());
-        return usuario;
+        return sesiones.crearSesion(usuario);
     }
 
     @Operation(
@@ -97,10 +99,10 @@ public class UsuarioController {
     )
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public UsuarioDTO crearUsuario(@Valid @RequestBody UsuarioSolicitud datos) {
+    public SesionJwtService.Sesion crearUsuario(@Valid @RequestBody UsuarioSolicitud datos) {
         UsuarioDTO usuario = usuarioService.crearUsuario(datos);
         log.info("Se ha realizado la creación del usuario {} correctamente", usuario.id());
-        return usuario;
+        return sesiones.crearSesion(usuario);
     }
 
     @Operation(

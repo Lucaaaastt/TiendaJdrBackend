@@ -8,19 +8,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import cl.tiendaJdr.TiendaJdrBackend.repository.UsuarioRepository;
 import cl.tiendaJdr.TiendaJdrBackend.model.Usuario;
 import cl.tiendaJdr.TiendaJdrBackend.service.UsuarioService;
+import cl.tiendaJdr.TiendaJdrBackend.service.SesionJwtService;
 import java.sql.SQLException;
 import java.util.Optional;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class UsuarioControllerTest {
 
     private final UsuarioRepository repositorio = mock(UsuarioRepository.class);
+    private final SesionJwtService sesiones = new SesionJwtService(
+        NimbusJwtEncoder.withSecretKey(new SecretKeySpec(new byte[32], "HmacSHA256")).build());
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-        new UsuarioController(new UsuarioService(repositorio))).build();
+        new UsuarioController(new UsuarioService(repositorio), sesiones)).build();
 
     @Test
     void iniciaSesionConElUsuarioRealSinDevolverLaContrasena() throws Exception {
@@ -41,6 +46,8 @@ class UsuarioControllerTest {
             .andExpect(jsonPath("$.nombre").value("Cliente"))
             .andExpect(jsonPath("$.correo").value("cliente@ejemplo.test"))
             .andExpect(jsonPath("$.rol").value("CLIENTE"))
+            .andExpect(jsonPath("$.accessToken").isNotEmpty())
+            .andExpect(jsonPath("$.expiresIn").value(900))
             .andExpect(jsonPath("$.contrasena").doesNotExist())
             .andExpect(jsonPath("$.contrasena_hash").doesNotExist());
     }
