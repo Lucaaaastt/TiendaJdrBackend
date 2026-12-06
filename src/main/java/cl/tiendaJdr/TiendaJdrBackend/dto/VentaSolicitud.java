@@ -7,7 +7,6 @@ import jakarta.validation.constraints.Positive;
 import java.util.List;
 
 public record VentaSolicitud(
-    @NotNull(message = "El usuario es obligatorio")
     @Positive(message = "El ID del usuario debe ser mayor que cero")
     Long usuarioId,
 

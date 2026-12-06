@@ -6,6 +6,7 @@ import cl.tiendaJdr.TiendaJdrBackend.service.ProductoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -71,6 +72,7 @@ public class ProductoController {
             @ApiResponse(responseCode = "400", description = "Datos del producto invalidos")
         }
     )
+    @SecurityRequirement(name = "jwt")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ProductoDTO crearProducto(@Valid @RequestBody ProductoSolicitud datos) {
@@ -87,6 +89,7 @@ public class ProductoController {
             @ApiResponse(responseCode = "404", description = "Producto no encontrado")
         }
     )
+    @SecurityRequirement(name = "jwt")
     @PutMapping("/{id}")
     public ProductoDTO actualizarProducto(
         @PathVariable("id") Long id,
@@ -107,6 +110,7 @@ public class ProductoController {
             @ApiResponse(responseCode = "404", description = "Producto no encontrado")
         }
     )
+    @SecurityRequirement(name = "jwt")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void eliminarProducto(@PathVariable("id") Long id) {

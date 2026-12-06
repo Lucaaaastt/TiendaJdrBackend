@@ -16,6 +16,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -24,6 +26,8 @@ class VentaControllerTest {
     private final VentaRepository ventas = mock(VentaRepository.class);
     private final UsuarioRepository usuarios = mock(UsuarioRepository.class);
     private final ProductoRepository productos = mock(ProductoRepository.class);
+    private final UsernamePasswordAuthenticationToken cliente =
+        new UsernamePasswordAuthenticationToken("2", null, List.of(new SimpleGrantedAuthority("ROLE_CLIENTE")));
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
         new VentaController(new VentaService(ventas, usuarios, productos))).build();
 
@@ -37,7 +41,7 @@ class VentaControllerTest {
     @Test
     void permiteFiltrarElHistorialPorUsuario() throws Exception {
         when(ventas.findByUsuarioIdOrderByFechaDescIdDesc(2L)).thenReturn(List.of());
-        mvc.perform(get("/api/ventas").param("usuarioId", "2"))
+        mvc.perform(get("/api/ventas").principal(cliente).param("usuarioId", "2"))
             .andExpect(status().isOk()).andExpect(content().json("[]"));
         verify(ventas).findByUsuarioIdOrderByFechaDescIdDesc(2L);
         verify(ventas, never()).findAll();
@@ -45,7 +49,7 @@ class VentaControllerTest {
 
     @Test
     void rechazaUnUsuarioInvalidoAlConsultarElHistorial() throws Exception {
-        mvc.perform(get("/api/ventas").param("usuarioId", "0"))
+        mvc.perform(get("/api/ventas").principal(cliente).param("usuarioId", "0"))
             .andExpect(status().isBadRequest());
         verifyNoInteractions(ventas);
     }
@@ -55,7 +59,7 @@ class VentaControllerTest {
         when(productos.findAllById(List.of(3L)))
             .thenReturn(List.of(producto(3L, Long.MAX_VALUE)));
 
-        mvc.perform(post("/api/ventas").contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post("/api/ventas").principal(cliente).contentType(MediaType.APPLICATION_JSON).content("""
             {"usuarioId":2,"detalles":[{"productoId":3,"cantidad":2}]}
             """))
             .andExpect(status().isBadRequest())
@@ -70,7 +74,7 @@ class VentaControllerTest {
         when(productos.findAllById(List.of(3L, 8L)))
             .thenReturn(List.of(producto(3L, Long.MAX_VALUE), producto(8L, 1L)));
 
-        mvc.perform(post("/api/ventas").contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post("/api/ventas").principal(cliente).contentType(MediaType.APPLICATION_JSON).content("""
             {"usuarioId":2,"detalles":[{"productoId":3,"cantidad":1},{"productoId":8,"cantidad":1}]}
             """))
             .andExpect(status().isBadRequest())
@@ -89,8 +93,8 @@ class VentaControllerTest {
             return guardada;
         });
 
-        mvc.perform(post("/api/ventas").contentType(MediaType.APPLICATION_JSON).content("""
-            {"usuarioId":2,"detalles":[{"productoId":3,"cantidad":1}]}
+        mvc.perform(post("/api/ventas").principal(cliente).contentType(MediaType.APPLICATION_JSON).content("""
+            {"detalles":[{"productoId":3,"cantidad":1}]}
             """))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.total").value(Long.MAX_VALUE));

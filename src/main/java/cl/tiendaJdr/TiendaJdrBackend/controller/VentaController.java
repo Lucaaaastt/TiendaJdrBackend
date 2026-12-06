@@ -5,6 +5,7 @@ import cl.tiendaJdr.TiendaJdrBackend.dto.VentaSolicitud;
 import cl.tiendaJdr.TiendaJdrBackend.service.VentaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -13,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @Tag(name = "Ventas", description = "Registro, historial y comprobantes de compras")
+@SecurityRequirement(name = "jwt")
 @RestController
 @RequestMapping("/api/ventas")
 @RequiredArgsConstructor
@@ -35,17 +38,24 @@ public class VentaController {
 
     @Operation(
         summary = "Listar ventas",
-        description = "Si se indica usuarioId, devuelve las ventas de ese usuario de la mas reciente a la mas antigua.",
+        description = "Un cliente solo puede listar sus compras. Un administrador puede listar todas las ventas o filtrar por usuarioId.",
         responses = {
             @ApiResponse(responseCode = "200", description = "Lista de ventas"),
             @ApiResponse(responseCode = "400", description = "ID de usuario invalido")
         }
     )
     @GetMapping
-    public List<VentaDTO> listarVentas(@RequestParam(name = "usuarioId", required = false) Long usuarioId) {
+    public List<VentaDTO> listarVentas(
+        @RequestParam(name = "usuarioId", required = false) Long usuarioId,
+        Authentication autenticacion
+    ) {
         if (usuarioId != null) {
             validarId(usuarioId);
+            verificarAcceso(autenticacion, usuarioId);
             return ventaService.listarVentasDeUsuario(usuarioId);
+        }
+        if (!esAdmin(autenticacion)) {
+            return ventaService.listarVentasDeUsuario(idAutenticado(autenticacion));
         }
         List<VentaDTO> ventas = ventaService.listarVentas();
         log.info("Se ha realizado el listado de ventas correctamente");
@@ -62,9 +72,9 @@ public class VentaController {
         }
     )
     @GetMapping("/{id}")
-    public VentaDTO buscarVenta(@PathVariable("id") Long id) {
+    public VentaDTO buscarVenta(@PathVariable("id") Long id, Authentication autenticacion) {
         validarId(id);
-        VentaDTO venta = ventaService.buscarVenta(id);
+        VentaDTO venta = buscarVentaAutorizada(id, autenticacion);
         log.info("Se ha realizado la búsqueda de la venta {} correctamente", id);
         return venta;
     }
@@ -78,9 +88,9 @@ public class VentaController {
         }
     )
     @GetMapping("/{id}/detalles")
-    public List<VentaDTO.Detalle> listarDetalles(@PathVariable("id") Long id) {
+    public List<VentaDTO.Detalle> listarDetalles(@PathVariable("id") Long id, Authentication autenticacion) {
         validarId(id);
-        return ventaService.buscarVenta(id).detalles();
+        return buscarVentaAutorizada(id, autenticacion).detalles();
     }
 
     @Operation(
@@ -94,11 +104,12 @@ public class VentaController {
     @GetMapping("/{id}/detalles/{detalleId}")
     public VentaDTO.Detalle buscarDetalle(
         @PathVariable("id") Long id,
-        @PathVariable("detalleId") Long detalleId
+        @PathVariable("detalleId") Long detalleId,
+        Authentication autenticacion
     ) {
         validarId(id);
         validarId(detalleId);
-        return ventaService.buscarVenta(id).detalles().stream()
+        return buscarVentaAutorizada(id, autenticacion).detalles().stream()
             .filter(detalle -> detalle.id().equals(detalleId))
             .findFirst()
             .orElseThrow(() -> new NoSuchElementException("Detalle no encontrado en la venta: " + detalleId));
@@ -115,8 +126,12 @@ public class VentaController {
     )
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public VentaDTO crearVenta(@Valid @RequestBody VentaSolicitud datos) {
-        VentaDTO venta = ventaService.crearVenta(datos);
+    public VentaDTO crearVenta(@Valid @RequestBody VentaSolicitud datos, Authentication autenticacion) {
+        Long usuarioId = idAutenticado(autenticacion);
+        if (datos.usuarioId() != null && !usuarioId.equals(datos.usuarioId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No puedes registrar una compra para otro usuario");
+        }
+        VentaDTO venta = ventaService.crearVenta(new VentaSolicitud(usuarioId, datos.detalles()));
         log.info("Se ha realizado el registro de la venta {} correctamente", venta.id());
         return venta;
     }
@@ -130,6 +145,26 @@ public class VentaController {
     public ProblemDetail importeFueraDeLimite(ArithmeticException error) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
             "El importe de la venta supera el límite permitido");
+    }
+
+    private VentaDTO buscarVentaAutorizada(Long id, Authentication autenticacion) {
+        VentaDTO venta = ventaService.buscarVenta(id);
+        verificarAcceso(autenticacion, venta.usuarioId());
+        return venta;
+    }
+
+    private void verificarAcceso(Authentication autenticacion, Long propietario) {
+        if (!esAdmin(autenticacion) && !idAutenticado(autenticacion).equals(propietario)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes acceso a estas compras");
+        }
+    }
+
+    private boolean esAdmin(Authentication autenticacion) {
+        return autenticacion.getAuthorities().stream().anyMatch(rol -> rol.getAuthority().equals("ROLE_ADMIN"));
+    }
+
+    private Long idAutenticado(Authentication autenticacion) {
+        return Long.valueOf(autenticacion.getName());
     }
 
     private void validarId(Long id) {

@@ -8,6 +8,7 @@ import cl.tiendaJdr.TiendaJdrBackend.service.SesionJwtService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.sql.SQLException;
@@ -65,6 +66,7 @@ public class UsuarioController {
             @ApiResponse(responseCode = "200", description = "Lista de usuarios")
         }
     )
+    @SecurityRequirement(name = "jwt")
     @GetMapping
     public List<UsuarioDTO> listarUsuarios() {
         List<UsuarioDTO> usuarios = usuarioService.listarUsuarios();
@@ -80,6 +82,7 @@ public class UsuarioController {
             @ApiResponse(responseCode = "404", description = "Usuario no encontrado")
         }
     )
+    @SecurityRequirement(name = "jwt")
     @GetMapping("/{id}")
     public UsuarioDTO buscarUsuario(@PathVariable("id") Long id) {
         validarId(id);
@@ -114,6 +117,7 @@ public class UsuarioController {
             @ApiResponse(responseCode = "409", description = "Correo ya registrado")
         }
     )
+    @SecurityRequirement(name = "jwt")
     @PutMapping("/{id}")
     public UsuarioDTO actualizarUsuario(
         @PathVariable("id") Long id,
@@ -134,6 +138,7 @@ public class UsuarioController {
             @ApiResponse(responseCode = "409", description = "El usuario tiene ventas registradas")
         }
     )
+    @SecurityRequirement(name = "jwt")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> eliminarUsuario(@PathVariable("id") Long id) {
         validarId(id);
